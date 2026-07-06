@@ -1,0 +1,172 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  id                  String    @id @default(uuid())
+  phone               String    @unique
+  email               String?   @unique
+  passwordHash        String    @map("password_hash")
+  googleId            String?   @unique @map("google_id")
+  firstName           String    @map("first_name")
+  lastName            String    @map("last_name")
+  isVerified          Boolean   @default(false) @map("is_verified")
+  isActive            Boolean   @default(true) @map("is_active")
+  kycTier             KycTier   @default(BASIC) @map("kyc-tier")
+  defaultCurrency     Currency  @default(NGN) @map("default_currency")
+  failedLoginAttempts Int       @default(0) @map("failed_login_attempts")
+  lockedUntil         DateTime? @map("locked_until")
+  createdAt           DateTime  @default(now()) @map("created_at")
+  updatedAt           DateTime  @updatedAt @map("updated_at")
+  lastLoginAt         DateTime? @map("last_login_at")
+
+  wallets       Wallet[]
+  transactions  Transaction[]
+  disputes      Dispute[]
+  notifications Notification[]
+  aiChats       AIChat[]
+
+  @@map("users")
+}
+
+model Wallet {
+  id        String   @id @default(uuid())
+  userId    String   @map("user_id")
+  currency  Currency
+  balance   Decimal  @default(0) @db.Decimal(20, 8)
+  isFrozen  Boolean  @default(false) @map("is_frozen")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  transactions Transaction[]
+
+  @@unique([userId, currency])
+  @@map("wallets")
+}
+
+model Transaction {
+  id        String            @id @default(uuid())
+  userId    String            @map("user_id")
+  walletId  String            @map("wallet_id")
+  type      TransactionType
+  currency  Currency
+  amount    Decimal           @db.Decimal(20, 8)
+  fee       Decimal           @default(0) @db.Decimal(10, 4)
+  status    TransactionStatus @default(PENDING)
+  reference String            @unique
+  narration String?
+  metadata  Json?
+  createdAt DateTime          @default(now()) @map("created_at")
+  updatedAt DateTime          @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  wallet  Wallet    @relation(fields: [walletId], references: [id])
+  dispute Dispute[]
+
+  @@map("transactions")
+}
+
+model Dispute {
+  id            String        @id @default(uuid())
+  userId        String        @map("user_id")
+  transactionId String        @map("transaction_id")
+  type          DisputeType
+  description   String
+  status        DisputeStatus @default(PENDING)
+  autoRefund    Boolean       @default(false) @map("auto_refund")
+  resolvedAt    DateTime?     @map("resolved_at")
+  createdAt     DateTime      @default(now()) @map("created_at")
+  updatedAt     DateTime      @updatedAt @map("updated_at")
+
+  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  transaction Transaction? @relation(fields: [transactionId], references: [id])
+
+  @@map("disputes")
+}
+
+model Notification {
+  id        String           @id @default(uuid())
+  userId    String           @map("user_id")
+  title     String
+  message   String
+  type      NotificationType @default(SYSTEM)
+  isRead    Boolean          @default(false) @map("is_read")
+  createdAt DateTime         @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("notifications")
+}
+
+model AIChat {
+  id          String   @id @default(uuid())
+  userId      String   @map("user_id")
+  message     String
+  aiResponse  String
+  actionTaken Json?    @map("action_taken")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("ai_chats")
+}
+
+enum Currency {
+  NGN
+  USD
+  EUR
+  GHS
+  KES
+  ZAR
+}
+
+enum TransactionType {
+  CREDIT
+  DEBIT
+  CONVERSION
+  FEE
+  TRANSFER
+  FUNDING
+  WITHDRAWAL
+}
+
+enum TransactionStatus {
+  PENDING
+  SUCCESS
+  FAILED
+  HALTED
+  CANCELLED
+}
+
+enum DisputeType {
+  DISPUTE
+  REFUND
+  UNAUTHORIZED
+  OTHER
+}
+
+enum DisputeStatus {
+  PENDING
+  UNDER_REVIEW
+  RESOLVED
+  REJECTED
+}
+
+enum NotificationType {
+  SYSTEM
+  TRANSACTION
+  SECURITY
+  PROMO
+}
+
+enum KycTier {
+  BASIC
+  INTERMEDIATE
+  FULL
+}
